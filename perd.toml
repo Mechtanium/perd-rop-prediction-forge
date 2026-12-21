@@ -1,0 +1,16 @@
+# PERD's build and Store settings for this workflow.
+# Guide: https://perd.app/docs/workflows/publishing/#compute-class-perdtoml
+
+[compute]
+# small is 2 vCPU and 8 GiB. Measured on two cores with the bundled log and the
+# default settings, evaluate takes about 25 s (three forests of 100 trees and
+# SHAP values of 200 rows), explain about 3 s, a live replay of 305 rows about
+# 32 s, and the worker peaks near 560 MB.
+class = "small"
+
+[workflow]
+summary = "Rate of penetration prediction for Utah FORGE well 58-32 with a random forest on seven raw drilling parameters, SHAP explanations and benchmarks on a held-out depth interval."
+tags = ["drilling", "rop", "random-forest", "shap", "explainable-ai", "geothermal", "utah-forge"]
+category = "Drilling"
+license = "MIT"
+homepage = "https://github.com/Blessing-Ekeh/Explainable-ROP-Prediction-FORGE"

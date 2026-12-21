@@ -1,0 +1,6 @@
+# The workflow's own Python dependencies. The build installs perd-worker itself.
+# The original notebook ran with scikit-learn 1.6.1, pandas 2.2.3 and shap 0.50.0.
+numpy==2.4.1
+pandas==2.2.3
+scikit-learn==1.6.1
+shap==0.50.0

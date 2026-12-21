@@ -1,35 +1,66 @@
-# Real-Time ROP Prediction with Explainable Machine Learning
-## A Random Forest–SHAP Framework for Drilling Optimization
+# ROP Prediction FORGE
 
-### Project Overview
-This repository contains a machine learning framework designed for real-time Rate of Penetration (ROP) prediction. The study focuses on balancing high predictive accuracy with model transparency using **Random Forest** and **SHAP (SHapley Additive exPlanations)**. 
+This workflow predicts the rate of penetration (ROP) of a drill bit from seven raw drilling parameters with a random forest, and it explains the predictions with SHAP values. It runs on the processed Pason log of Utah FORGE well 58-32, a geothermal well in granite, which comes with the workflow.
 
-By utilizing raw operational data from the **Utah FORGE geothermal project**, this framework identifies the key mechanical and thermal drivers of drilling efficiency without requiring complex physics-based feature engineering.
+The method comes from the notebook [Explainable-ROP-Prediction-FORGE](https://github.com/Blessing-Ekeh/Explainable-ROP-Prediction-FORGE) by Blessing Ekeh, published under the MIT licence. The original README is kept in `docs/UPSTREAM_README.md`, and the notebooks and figures of the original stay at the root of the repository.
 
-### Dataset
-The model utilizes the **Well 58-32 Processed Pason Log** provided by the Utah FORGE repository.
-*   **Resolution:** Downscaled to ~0.3m (1 ft) intervals [1].
-*   **Source:** [GDR OpenEI - Utah FORGE Drilling Data](https://gdr.openei.org/files/1113/Well_58-32_processed_pason_log.csv).
-*   **Key Parameters:** Weight on Bit (k-lbs), Rotary Speed (rpm), Surface Torque (psi), Pump Pressure (psi), and Temperature Out (degF).
+## Method
 
-### Framework Workflow
-1. **Data Cleaning:** Handling sensor anomalies (e.g., negative Wellhead Pressure readings and Flow Out offsets).
-2. **EDA:** Correlation analysis of mechanical energy inputs vs. ROP.
-3. **Model Training:** Primary implementation using Random Forest with LightGBM as a benchmark.
-4. **Explainability:** Utilizing SHAP values to provide "feature importance" that aligns with field engineering experience.
+The log holds one row per foot of depth. The cleaning of the notebook drops rows without penetration and the single row with a rate above 1,000 ft/h, and it sets negative wellhead pressures to zero. The random forest has 100 trees and uses these inputs.
 
-### Key Features
-- **Simplicity:** Relies on raw operational data, avoiding the need for expert-crafted features like MSE.
-- **Transparency:** SHAP interpretations explain *why* the model predicts a specific ROP at a specific depth.
-- **Geothermal Insights:** Includes thermal parameters (`Temp In/Out`) unique to geothermal hard-rock drilling.
+- Depth (ft)
+- Weight on bit (klbf)
+- Surface torque (psi)
+- Rotary speed (rpm)
+- Pump pressure (psi)
+- Temperature out (degF)
+- Flow in (gal/min)
 
-### Repository Structure
-├── data/               # Link to Utah FORGE Well 58-32 CSV
+SHAP values split each prediction into a base value and one contribution per input, so that
 
-├── notebooks/          # VS Code Jupyter Notebooks for EDA and Model Building
+$$\hat{y}(x) = \phi_0 + \sum_{j=1}^{7} \phi_j(x)$$
 
-├── src/                # Python scripts for data cleaning and SHAP analysis
+where:
 
-├── results/            # Performance metrics (MAE, RMSE, R²) and SHAP plots
+- $\hat{y}(x)$ is the predicted rate of penetration of row $x$ in ft/h
+- $\phi_0$ is the base value, the mean prediction over the training rows
+- $\phi_j(x)$ is the contribution of input $j$ to the prediction of row $x$
 
-└── README.md
+## Results
+
+The notebook scores the forest on a random 20 % of the rows and reports an MAE of 8.93 ft/h, an RMSE of 28.45 ft/h and an $R^2$ of 0.8524. The workflow reproduces these three numbers exactly with the option "Score as in the original notebook" and the random split.
+
+Neighbouring feet of a log are nearly alike. With a random split, the forest has seen the rows one foot above and one foot below most test rows, so the random split overstates the accuracy at depths the model has not seen. The default of the workflow therefore holds out the deepest 20 % of the well (6,062 ft to 7,536 ft) as one interval, which is the situation of a model used while drilling ahead.
+
+| Model, deepest 20 % held out | MAE (ft/h) | RMSE (ft/h) | $R^2$ |
+| --- | --- | --- | --- |
+| Random forest, mean of seeds 42, 43 and 44 | 5.18 | 6.66 | −0.91 |
+| Random forest, range over the three seeds | 4.95 to 5.36 | 6.44 to 6.83 | −1.01 to −0.78 |
+| Training mean | 34.68 | 35.01 | −51.69 |
+| Training median | 10.39 | 11.19 | −4.39 |
+| Linear regression on the same inputs | 72.94 | 74.04 | −234.74 |
+| Rate of the previous foot | 2.17 | 3.46 | 0.48 |
+
+The forest beats the training mean, the training median and a linear regression on the held-out interval. Its $R^2$ is negative, however, so it predicts the deep interval worse than the mean of that interval would. The rate of the previous foot, which a real-time system also knows, is much more accurate than the forest. On the held-out interval, depth carries almost all of the SHAP importance, because the forest places all deep rows in the leaves of the deepest training rows. These results do not support the use of this model for drilling decisions in unseen rock.
+
+## Operations
+
+- `evaluate` (output stream) trains the forest over several seeds, scores it and the benchmarks on the test rows, streams the predicted and actual rates over the test depths and ranks the inputs by their mean absolute SHAP value.
+- `explain` (unary) returns the SHAP contributions to the prediction at one depth as JSON text.
+- `score_log` (input stream) scores a forest trained on one log against the rows of another log, sent as a stream.
+- `predict_live` (bidirectional) trains a forest on the rows above a chosen depth and answers a stream of sensor rows with the predicted rate and the input with the largest SHAP contribution.
+
+A log of another well can replace the bundled one as CSV text with the column names of the processed Pason log. An empty table stands for the bundled log of well 58-32.
+
+## Run time
+
+On two cores, `evaluate` takes about 25 seconds with the default settings, `explain` about 3 seconds and a live replay of 300 rows about 30 seconds. The worker stays below 600 MB of memory.
+
+## Data
+
+The file `Well_58-32_processed_pason_log.csv` is the processed Pason log of Utah FORGE well 58-32 from the [Geothermal Data Repository](https://gdr.openei.org/files/1113/Well_58-32_processed_pason_log.csv) of the U.S. Department of Energy. Utah FORGE data are published under the Creative Commons Attribution 4.0 licence (CC BY 4.0), and users of the data should credit the Utah FORGE project and the U.S. Department of Energy.
+
+## Credits
+
+- Original notebook and analysis by Blessing Ekeh, MIT licence, copyright (c) 2026 Blessing Ekeh. See `LICENSE`.
+- Data from the Utah FORGE project of the U.S. Department of Energy, CC BY 4.0.
