@@ -11,23 +11,20 @@ import json
 import perdlit as pl
 
 import rop_forge as rf
+from user_files import read_once
 from workflow import evaluate, explain, predict_live, score_log
 
 # --------------------------------------------------------------------- sidebar
-table, log, problem = "", None, None
+data, log, problem = None, None, None
 with pl.sidebar:
     pl.header("Drilling log")
-    source = pl.radio("Source", ["Utah FORGE well 58-32", "Upload CSV"], key="source")
-    if source == "Upload CSV":
-        uploaded = pl.file_uploader(
-            "Processed Pason log", type=["csv"], key="upload", help=f"Columns {', '.join(rf.REQUIRED)}, one row per foot."
+    source = pl.radio("Source", ["Utah FORGE well 58-32", "My file"], key="source")
+    if source == "My file":
+        data = pl.get_data(
+            "Processed Pason log", type="json", key="data", help=f"A list of records with the fields {', '.join(rf.REQUIRED)}, one per foot. tools/to_json.py in the workflow's repository makes one from a CSV file."
         )
-        if uploaded is not None:
-            table = uploaded.read().decode("utf-8", errors="replace")
-            try:
-                log = rf.clean(rf.read_log(table))
-            except ValueError as error:
-                problem = str(error)
+        if data is not None:
+            log, problem = read_once(pl.session_state, data, lambda table: rf.clean(rf.read_log(table)))
     else:
         log = rf.clean(rf.read_log(""))
 
@@ -52,7 +49,8 @@ with pl.sidebar:
     seed = pl.number_input("First seed", 0, 2**31 - 1, 42, 1, key="seed")
     shap_rows = pl.number_input("Rows for the SHAP ranking", 0, 2000, 200, 50, key="shap_rows")
 
-common = {"table": table, "split": split, "test_fraction": test_fraction, "n_trees": n_trees, "seed": seed, "upstream_protocol": upstream_protocol}
+own = {} if data is None else {"data": data}
+common = {**own, "split": split, "test_fraction": test_fraction, "n_trees": n_trees, "seed": seed, "upstream_protocol": upstream_protocol}
 
 
 def run_line(run: pl.Run, idle: str) -> None:
@@ -78,7 +76,7 @@ pl.markdown(
 if problem:
     pl.markdown(f"**The file cannot be used.** {problem}")
 elif log is None:
-    pl.caption("Upload a CSV file in the sidebar to begin.")
+    pl.caption("Choose a file with Processed Pason log in the sidebar to begin.")
 
 evaluate_tab, explain_tab, live_tab = pl.tabs(["Evaluate", "Explain one depth", "Live replay"], key="tabs")
 
@@ -170,7 +168,7 @@ with live_tab:
         "Replay",
         callable=predict_live,
         args=[rows],
-        kwargs={"table": table, "n_trees": n_trees, "seed": seed, "train_above_ft": start_ft},
+        kwargs={**own, "n_trees": n_trees, "seed": seed, "train_above_ft": start_ft},
         key="live",
         disabled=not rows,
     )
@@ -181,7 +179,7 @@ with live_tab:
         "Score the replay depths",
         callable=score_log,
         args=[scored],
-        kwargs={"table": table, "n_trees": n_trees, "seed": seed, "train_above_ft": start_ft},
+        kwargs={**own, "n_trees": n_trees, "seed": seed, "train_above_ft": start_ft},
         key="score_log",
         disabled=not scored,
     )

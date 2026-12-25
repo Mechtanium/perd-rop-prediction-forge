@@ -18,9 +18,10 @@ import math
 import threading
 from typing import Any, AsyncIterator, Iterator
 
-from perd_worker import WorkflowStreamInput, WorkflowStreamOutput, workflow
+from perd_worker import WorkflowData, WorkflowStreamInput, WorkflowStreamOutput, workflow
 
 import rop_forge as rf
+from user_files import table_of
 
 
 def _check(name: str, value: float, low: float, high: float) -> None:
@@ -116,6 +117,7 @@ async def evaluate(
     seed: int = 42,
     shap_rows: int = 200,
     upstream_protocol: bool = False,
+    data: WorkflowData = None,
 ) -> WorkflowStreamOutput[str, str, float, float, float, float]:
     """Train the random forest, score it against benchmarks on held-out rows and rank the inputs by SHAP value.
 
@@ -138,7 +140,10 @@ async def evaluate(
     - ``("range", model, lowest MAE, highest MAE, lowest R2, highest R2)``
     - ``("depth", "test", depth ft, actual ft/h, forest ft/h, linear ft/h)``
     - ``("shap", input, mean absolute SHAP ft/h, rank, 0, 0)``
+
+    ``data`` is a file with the same columns from PERD's file manager and takes the place of ``table``.
     """
+    table = await asyncio.to_thread(table_of, table, data)
     _check_split(split, test_fraction)
     _check("n_trees", n_trees, 1, 1000)
     _check("seeds", seeds, 1, 10)
@@ -158,6 +163,7 @@ async def explain(
     n_trees: int = 100,
     seed: int = 42,
     upstream_protocol: bool = False,
+    data: WorkflowData = None,
 ) -> str:
     """Explain the predicted rate at one depth with the SHAP contributions of the seven inputs.
 
@@ -166,7 +172,10 @@ async def explain(
     text with the depth, the actual and predicted rates in ft/h, the base
     value, a flag for a test row and the contributions sorted by size. The
     base value and the contributions add up to the prediction.
+
+    ``data`` is a file with the same columns from PERD's file manager and takes the place of ``table``.
     """
+    table = await asyncio.to_thread(table_of, table, data)
     _check("depth_ft", depth_ft, 0, 50000)
     _check_split(split, test_fraction)
     _check("n_trees", n_trees, 1, 1000)
@@ -202,6 +211,7 @@ async def score_log(
     n_trees: int = 100,
     seed: int = 42,
     train_above_ft: float = 0.0,
+    data: WorkflowData = None,
 ) -> str:
     """Score a forest trained on one log against the rows of another log.
 
@@ -214,7 +224,10 @@ async def score_log(
     as in the cleaning of the notebook. The answer is JSON text with the
     number of rows used and the MAE, RMSE and R2 of the forest and of the
     training mean.
+
+    ``data`` is a file with the same columns from PERD's file manager and takes the place of ``table``.
     """
+    table = await asyncio.to_thread(table_of, table, data)
     _check("n_trees", n_trees, 1, 1000)
     _check("seed", seed, 0, 2**31 - 1)
     _check("train_above_ft", train_above_ft, 0, 50000)
@@ -248,6 +261,7 @@ async def predict_live(
     n_trees: int = 100,
     seed: int = 42,
     train_above_ft: float = 0.0,
+    data: WorkflowData = None,
 ) -> WorkflowStreamOutput[float, float, str, float]:
     """Predict the rate of penetration for a stream of sensor rows, with the main driver of each prediction.
 
@@ -259,7 +273,10 @@ async def predict_live(
     into unseen rock. The answers are ``(depth ft, predicted rate
     ft/h, input with the largest SHAP contribution, that contribution ft/h)``.
     A forest predicts no rate outside the range of its training rates.
+
+    ``data`` is a file with the same columns from PERD's file manager and takes the place of ``table``.
     """
+    table = await asyncio.to_thread(table_of, table, data)
     _check("n_trees", n_trees, 1, 1000)
     _check("seed", seed, 0, 2**31 - 1)
     _check("train_above_ft", train_above_ft, 0, 50000)

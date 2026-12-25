@@ -50,7 +50,11 @@ The forest beats the training mean, the training median and a linear regression 
 - `score_log` (input stream) scores a forest trained on one log against the rows of another log, sent as a stream.
 - `predict_live` (bidirectional) trains a forest on the rows above a chosen depth and answers a stream of sensor rows with the predicted rate and the input with the largest SHAP contribution.
 
-A log of another well can replace the bundled one as CSV text with the column names of the processed Pason log. An empty table stands for the bundled log of well 58-32.
+A log of another well can replace the bundled one, as a table with the column names of the processed Pason log. Without one, the operations use the bundled log of well 58-32.
+
+## A file of your own
+
+On the page, choose **My file** and press **Processed Pason log**. The button offers the JSON files of PERD's file manager, and the operations read the chosen one themselves. A file is a list of records with the names of the columns above, such as `[{"Depth(ft)": 1500, "ROP(1 ft)": 61.2, ...}]`. `python tools/to_json.py table.csv` turns a CSV file into one. In a call from Python, pass a connected file as `data`, or CSV text as `table`.
 
 ## Run time
 
